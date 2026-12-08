@@ -179,39 +179,11 @@
                     </div>
                 </div>
 
-                <!-- Cadastro de Veículo (Apenas visível/relevante para o Admin, mas disponível para inclusão) -->
-                <div class="card-premium">
-                    <h3 class="card-title">
-                        <i class="fas fa-plus-circle"></i>
-                        Cadastrar Veículo
-                    </h3>
-                    <form id="register-form">
-                        <div class="form-group">
-                            <label for="reg-placa-chassi">Placa/Chassi</label>
-                            <input type="text" id="reg-placa-chassi" class="form-input" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="reg-modelo">Modelo</label>
-                            <input type="text" id="reg-modelo" class="form-input" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="reg-consultor">Consultor</label>
-                            <div class="consultor-select-row">
-                                <select id="reg-consultor" class="form-input consultor-select" required>
-                                    <option value="">Selecione um consultor...</option>
-                                </select>
-                                <button type="button" id="btn-manage-consultants" class="btn-add-consultant" style="display: none;" title="Cadastrar consultor" aria-label="Cadastrar consultor">
-                                    <i class="fas fa-plus"></i>
-                                </button>
-                            </div>
-                        </div>
-    
-                        <button type="submit" class="btn-premium btn-secondary">
-                            <i class="fas fa-save"></i>
-                            Cadastrar Veículo
-                        </button>
-                    </form>
-                </div>
+                <!-- Botão para abrir o Pop-up de Cadastro de Veículo -->
+                <button type="button" id="btn-open-register-vehicle" class="btn-premium btn-register-vehicle-trigger" style="background: linear-gradient(135deg, #10ac84, #0ca07a); box-shadow: 0 4px 12px rgba(16, 172, 132, 0.25);">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>Cadastrar Veículo</span>
+                </button>
 
             </section>
 
@@ -419,6 +391,44 @@
             </div>
         </div>
 
+        <!-- MODAL: Cadastrar Novo Veículo -->
+        <div class="modal-overlay" id="register-vehicle-modal">
+            <div class="modal-content" style="max-width: 480px; position: relative;">
+                <button type="button" class="modal-close" id="close-register-vehicle" title="Fechar">&times;</button>
+                <h3 class="modal-title" style="display: flex; align-items: center; gap: 10px; font-size: 1.25rem;">
+                    <i class="fas fa-plus-circle" style="color: var(--brand-green);"></i>
+                    Cadastrar Veículo
+                </h3>
+                <form id="register-form">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="reg-placa-chassi">Placa/Chassi</label>
+                        <input type="text" id="reg-placa-chassi" class="form-input" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label for="reg-modelo">Modelo</label>
+                        <input type="text" id="reg-modelo" class="form-input" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 20px;">
+                        <label for="reg-consultor">Consultor</label>
+                        <div class="consultor-select-row">
+                            <select id="reg-consultor" class="form-input consultor-select" required>
+                                <option value="">Selecione um consultor...</option>
+                            </select>
+                            <button type="button" id="btn-manage-consultants" class="btn-add-consultant" style="display: none;" title="Cadastrar consultor" aria-label="Cadastrar consultor">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                        <button type="button" id="cancel-register-vehicle" class="btn-users-close-footer">Cancelar</button>
+                        <button type="submit" class="btn-premium" style="width: auto; padding: 10px 22px; font-size: 0.85rem;">
+                            <i class="fas fa-save"></i> Cadastrar Veículo
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- MODAL: Editar Informações do Veículo -->
         <div class="modal-overlay" id="edit-vehicle-modal">
             <div class="modal-content" style="max-width: 460px; position: relative;">
@@ -591,7 +601,7 @@
 
     <!-- Configuração e Arquivos de Código -->
     <script src="config.js?v=3"></script>
-    <script src="app.js?v=11"></script>
+    <script src="app.js?v=12"></script>
 </body>
 
 </html>

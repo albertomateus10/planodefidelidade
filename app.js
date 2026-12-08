@@ -60,6 +60,10 @@ const elements = {
     // Formulários e painéis
     searchForm: document.getElementById('search-form'),
     searchInput: document.getElementById('search-input'),
+    btnOpenRegisterVehicle: document.getElementById('btn-open-register-vehicle'),
+    registerVehicleModal: document.getElementById('register-vehicle-modal'),
+    closeRegisterVehicle: document.getElementById('close-register-vehicle'),
+    cancelRegisterVehicle: document.getElementById('cancel-register-vehicle'),
     registerForm: document.getElementById('register-form'),
     regPlacaChassi: document.getElementById('reg-placa-chassi'),
     regModelo: document.getElementById('reg-modelo'),
@@ -825,6 +829,24 @@ function setupEventListeners() {
         });
     }
 
+    if (elements.btnOpenRegisterVehicle) {
+        elements.btnOpenRegisterVehicle.addEventListener('click', () => {
+            openRegisterVehicleModal();
+        });
+    }
+
+    if (elements.closeRegisterVehicle) {
+        elements.closeRegisterVehicle.addEventListener('click', () => {
+            hideModal(elements.registerVehicleModal);
+        });
+    }
+
+    if (elements.cancelRegisterVehicle) {
+        elements.cancelRegisterVehicle.addEventListener('click', () => {
+            hideModal(elements.registerVehicleModal);
+        });
+    }
+
     if (elements.closeEditVehicle) {
         elements.closeEditVehicle.addEventListener('click', () => {
             hideModal(elements.editVehicleModal);
@@ -895,6 +917,19 @@ function applyUserPermissions() {
     // Se o modal do relatório geral estiver aberto, re-renderiza a tabela para refletir o botão de excluir
     if (elements.managerModal && elements.managerModal.classList.contains('active')) {
         renderManagerDashboardTable(currentFilteredVehiclesList);
+    }
+}
+
+// Abrir modal de cadastro de veículo
+function openRegisterVehicleModal() {
+    if (!elements.registerVehicleModal) return;
+    if (elements.registerForm) {
+        elements.registerForm.reset();
+    }
+    populateConsultantSelects();
+    showModal(elements.registerVehicleModal);
+    if (elements.regPlacaChassi) {
+        setTimeout(() => elements.regPlacaChassi.focus(), 100);
     }
 }
 
@@ -1100,6 +1135,7 @@ async function registerVehicle(placa, chassi, modelo, consultor) {
         displayVehicleData(currentVehicle);
         updateRoadVisuals(currentVehicle);
         elements.registerForm.reset();
+        hideModal(elements.registerVehicleModal);
         invalidateVehiclesCache();
         showToast("Veículo cadastrado no Firebase com sucesso!", "success");
     } catch (error) {
