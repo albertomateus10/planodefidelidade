@@ -91,19 +91,6 @@
             <!-- Painel Lateral: Busca, Informações e Cadastro -->
             <section class="panel-side">
 
-                <!-- Botão de Acesso do Gestor -->
-                <button id="btn-manager-dashboard" class="btn-premium btn-manager-dashboard" style="margin-bottom: 6px; background: linear-gradient(135deg, #00b894, #00d2d3); box-shadow: 0 4px 12px rgba(0, 184, 148, 0.25);">
-                    <i class="fas fa-chart-line"></i>
-                    Painel de Dados
-                </button>
-
-                <!-- Botão Painel de Aprovação e Gestão de Usuários -->
-                <button id="btn-users-panel" class="btn-premium btn-users-dashboard" style="margin-bottom: 10px; background: linear-gradient(135deg, #0f172a, #1e293b); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25); position: relative;">
-                    <i class="fas fa-user-shield" style="color: #ef4444;"></i>
-                    <span>Gestão de Usuários</span>
-                    <span id="badge-pending-indicator" class="users-pending-badge" style="display: none;">0</span>
-                </button>
-
                 <!-- Menu do Usuário Logado -->
                 <div class="user-menu" id="user-menu">
                     <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
@@ -117,6 +104,25 @@
                         <i class="fas fa-door-open" style="font-size: 1.1rem;"></i>
                     </button>
                 </div>
+
+                <!-- Botão Painel de Aprovação e Gestão de Usuários -->
+                <button id="btn-users-panel" class="btn-premium btn-users-dashboard" style="background: linear-gradient(135deg, #0f172a, #1e293b); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25); position: relative;">
+                    <i class="fas fa-user-shield" style="color: #ef4444;"></i>
+                    <span>Gestão de Usuários</span>
+                    <span id="badge-pending-indicator" class="users-pending-badge" style="display: none;">0</span>
+                </button>
+
+                <!-- Botão de Acesso do Gestor -->
+                <button id="btn-manager-dashboard" class="btn-premium btn-manager-dashboard" style="background: linear-gradient(135deg, #00b894, #00d2d3); box-shadow: 0 4px 12px rgba(0, 184, 148, 0.25);">
+                    <i class="fas fa-chart-line"></i>
+                    Painel de Dados
+                </button>
+
+                <!-- Botão para abrir o Pop-up de Cadastro de Veículo -->
+                <button type="button" id="btn-open-register-vehicle" class="btn-premium btn-register-vehicle-trigger" style="background: linear-gradient(135deg, #10ac84, #0ca07a); box-shadow: 0 4px 12px rgba(16, 172, 132, 0.25);">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>Cadastrar Veículo</span>
+                </button>
 
                 <!-- Busca do Veículo -->
                 <div class="card-premium card-search">
@@ -178,12 +184,6 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Botão para abrir o Pop-up de Cadastro de Veículo -->
-                <button type="button" id="btn-open-register-vehicle" class="btn-premium btn-register-vehicle-trigger" style="background: linear-gradient(135deg, #10ac84, #0ca07a); box-shadow: 0 4px 12px rgba(16, 172, 132, 0.25);">
-                    <i class="fas fa-plus-circle"></i>
-                    <span>Cadastrar Veículo</span>
-                </button>
 
             </section>
 
