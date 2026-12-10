@@ -225,6 +225,7 @@ const elements = {
     managerTableEmpty: document.getElementById('manager-table-empty'),
     kpiTotalVehicles: document.getElementById('kpi-total-vehicles'),
     kpiTotalRevisions: document.getElementById('kpi-total-revisions'),
+    kpiAvgRevisions: document.getElementById('kpi-avg-revisions'),
     kpiTopConsultor: document.getElementById('kpi-top-consultor'),
     kpiTopModelo: document.getElementById('kpi-top-modelo'),
     filterPlacaChassi: document.getElementById('filter-placa-chassi'),
@@ -516,6 +517,10 @@ function clearSensitiveClientState() {
 
     if (elements.kpiTotalVehicles) elements.kpiTotalVehicles.textContent = '0';
     if (elements.kpiTotalRevisions) elements.kpiTotalRevisions.textContent = '0';
+    if (elements.kpiAvgRevisions) {
+        elements.kpiAvgRevisions.textContent = '0,0';
+        elements.kpiAvgRevisions.title = '';
+    }
     if (elements.kpiTopConsultor) {
         elements.kpiTopConsultor.textContent = '-';
         elements.kpiTopConsultor.title = '';
@@ -1836,8 +1841,18 @@ function updateManagerKpisFromList(vehiclesList = managerVehiclesList) {
         }
     }
 
+    const avgRevisions = totalVehicles > 0 ? (totalRevisions / totalVehicles) : 0;
+    const avgRevisionsFormatted = avgRevisions.toLocaleString('pt-BR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+    });
+
     if (elements.kpiTotalVehicles) elements.kpiTotalVehicles.textContent = totalVehicles;
     if (elements.kpiTotalRevisions) elements.kpiTotalRevisions.textContent = totalRevisions;
+    if (elements.kpiAvgRevisions) {
+        elements.kpiAvgRevisions.textContent = avgRevisionsFormatted;
+        elements.kpiAvgRevisions.title = `${avgRevisionsFormatted} revisões por veículo`;
+    }
     if (elements.kpiTopConsultor) {
         elements.kpiTopConsultor.textContent = topConsultor;
         elements.kpiTopConsultor.title = topConsultor;
@@ -1900,7 +1915,7 @@ function renderManagerDashboardTable(vehicles) {
         const viewBtn = document.createElement('button');
         viewBtn.type = 'button';
         viewBtn.className = 'btn-table-action';
-        viewBtn.textContent = 'Abrir';
+        viewBtn.innerHTML = '<i class="fas fa-eye"></i> Ver no Tabuleiro';
         viewBtn.title = 'Abrir veículo no tabuleiro';
         viewBtn.addEventListener('click', () => {
             // Carrega veículo no app principal
