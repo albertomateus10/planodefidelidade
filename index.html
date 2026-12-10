@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <!-- Folha de estilos personalizada -->
-    <link rel="stylesheet" href="style.css?v=9">
+    <link rel="stylesheet" href="style.css?v=10">
 </head>
 
 <body>
@@ -340,6 +340,13 @@
                             <span class="kpi-label">Consultor Líder</span>
                         </div>
                     </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon" style="background: linear-gradient(135deg, rgba(46, 204, 113, 0.15), rgba(46, 204, 113, 0.05)); color: var(--brand-green);"><i class="fas fa-car"></i></div>
+                        <div class="kpi-data">
+                            <span class="kpi-value" id="kpi-top-modelo">-</span>
+                            <span class="kpi-label">Modelo Líder</span>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Barra de Filtros e Busca -->
@@ -355,7 +362,9 @@
                         <label for="filter-modelo">Filtrar por Modelo</label>
                         <div class="input-icon-wrapper">
                             <i class="fas fa-car"></i>
-                            <input type="text" id="filter-modelo" class="form-input filter-input" placeholder="Ex: Pulse, Toro..." autocomplete="off">
+                            <select id="filter-modelo" class="form-input filter-input consultor-select">
+                                <option value="">Todos os modelos</option>
+                            </select>
                         </div>
                     </div>
                     <div class="filter-group">
@@ -406,7 +415,9 @@
                     </div>
                     <div class="form-group" style="margin-bottom: 14px;">
                         <label for="reg-modelo">Modelo</label>
-                        <input type="text" id="reg-modelo" class="form-input" required>
+                        <select id="reg-modelo" class="form-input consultor-select" required>
+                            <option value="">Selecione um modelo...</option>
+                        </select>
                     </div>
                     <div class="form-group" style="margin-bottom: 20px;">
                         <label for="reg-consultor">Consultor</label>
@@ -445,7 +456,9 @@
                     </div>
                     <div class="form-group" style="margin-bottom: 14px;">
                         <label for="edit-veh-modelo">Modelo</label>
-                        <input type="text" id="edit-veh-modelo" class="form-input" required>
+                        <select id="edit-veh-modelo" class="form-input consultor-select" required>
+                            <option value="">Selecione um modelo...</option>
+                        </select>
                     </div>
                     <div class="form-group" style="margin-bottom: 20px;">
                         <label for="edit-veh-consultor">Consultor</label>
@@ -601,7 +614,7 @@
 
     <!-- Configuração e Arquivos de Código -->
     <script src="config.js?v=3"></script>
-    <script src="app.js?v=12"></script>
+    <script src="app.js?v=13"></script>
 </body>
 
 </html>

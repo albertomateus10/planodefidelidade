@@ -1847,6 +1847,13 @@ footer {
 .filter-group .input-icon-wrapper i {
     font-size: 0.95rem;
     left: 12px;
+    pointer-events: none;
+}
+
+select.filter-input {
+    cursor: pointer;
+    background-color: #ffffff !important;
+    padding-right: 28px !important;
 }
 
 /* Tabela do Dashboard */

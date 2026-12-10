@@ -42,6 +42,32 @@ function parseVehicleIdentifier(rawValue) {
     return { placa: normalized, chassi: normalized };
 }
 
+const FIXED_VEHICLE_MODELS = [
+    'Argo',
+    'Argo X',
+    'Cronos',
+    'Ducato',
+    'Fastback',
+    'Fiat 500',
+    'Grand Siena',
+    'Mobi',
+    'Palio',
+    'Palio Weekend',
+    'Pulse',
+    'Scudo',
+    'Strada',
+    'Titano'
+];
+
+function resolveCanonicalModel(rawModel) {
+    const trimmed = String(rawModel || '').trim();
+    if (!trimmed) return '';
+    const canonical = FIXED_VEHICLE_MODELS.find(
+        m => m.localeCompare(trimmed, 'pt-BR', { sensitivity: 'base' }) === 0
+    );
+    return canonical || trimmed;
+}
+
 // Configurações ativas
 let activeConfig = {
     firebaseConfig: {
@@ -130,6 +156,7 @@ const elements = {
     kpiTotalVehicles: document.getElementById('kpi-total-vehicles'),
     kpiTotalRevisions: document.getElementById('kpi-total-revisions'),
     kpiTopConsultor: document.getElementById('kpi-top-consultor'),
+    kpiTopModelo: document.getElementById('kpi-top-modelo'),
     filterPlacaChassi: document.getElementById('filter-placa-chassi'),
     filterModelo: document.getElementById('filter-modelo'),
     filterConsultor: document.getElementById('filter-consultor'),
@@ -173,6 +200,7 @@ const elements = {
 // Inicialização ao carregar a página
 document.addEventListener('DOMContentLoaded', () => {
     loadConfiguration();
+    populateModelSelects();
     setupEventListeners();
     initFirebase();
     setupLandingScreen();
@@ -774,7 +802,7 @@ function setupEventListeners() {
     }
 
     // Filtros em tempo real
-    const filterInputs = [elements.filterPlacaChassi, elements.filterModelo, elements.filterConsultor];
+    const filterInputs = [elements.filterPlacaChassi, elements.filterConsultor];
     filterInputs.forEach(input => {
         if (input) {
             input.addEventListener('input', () => {
@@ -782,6 +810,11 @@ function setupEventListeners() {
             });
         }
     });
+    if (elements.filterModelo) {
+        elements.filterModelo.addEventListener('change', () => {
+            filterManagerDashboardTable();
+        });
+    }
 
     // Event Listeners do Painel de Aprovação e Gestão de Usuários
     if (elements.btnUsersPanel) {
@@ -926,6 +959,7 @@ function openRegisterVehicleModal() {
     if (elements.registerForm) {
         elements.registerForm.reset();
     }
+    populateModelSelects();
     populateConsultantSelects();
     showModal(elements.registerVehicleModal);
     if (elements.regPlacaChassi) {
@@ -939,7 +973,7 @@ function openEditVehicleModal(vehicle) {
     const identifier = getVehicleIdentifier(vehicle);
     elements.editVehId.value = vehicle.id || '';
     elements.editVehPlacaChassi.value = identifier === '-' ? '' : identifier;
-    if (elements.editVehModelo) elements.editVehModelo.value = vehicle.modelo || '';
+    populateModelSelects(vehicle.modelo || '');
     populateConsultantSelects(vehicle.consultor || '');
     elements.editVehConsultor.value = vehicle.consultor || '';
     showModal(elements.editVehicleModal);
@@ -994,6 +1028,10 @@ async function saveEditedVehicle() {
                 consultor
             };
             updateManagerKpisFromList();
+            fillModelSelect(elements.filterModelo, {
+                placeholder: 'Todos os modelos',
+                extraModels: managerVehiclesList.map(v => v.modelo)
+            });
             filterManagerDashboardTable();
         }
 
@@ -1448,7 +1486,10 @@ async function openManagerDashboard() {
 
     // Limpa filtros antigos
     if (elements.filterPlacaChassi) elements.filterPlacaChassi.value = '';
-    if (elements.filterModelo) elements.filterModelo.value = '';
+    fillModelSelect(elements.filterModelo, {
+        preserveValue: '',
+        placeholder: 'Todos os modelos'
+    });
     if (elements.filterConsultor) elements.filterConsultor.value = '';
 
     // Abre o modal
@@ -1475,6 +1516,11 @@ async function openManagerDashboard() {
         }));
 
         updateManagerKpisFromList();
+        fillModelSelect(elements.filterModelo, {
+            preserveValue: elements.filterModelo ? elements.filterModelo.value : '',
+            placeholder: 'Todos os modelos',
+            extraModels: managerVehiclesList.map(v => v.modelo)
+        });
 
         // Renderiza a tabela
         renderManagerDashboardTable(managerVehiclesList);
@@ -1500,10 +1546,15 @@ function updateManagerKpisFromList() {
     const totalRevisions = managerVehiclesList.reduce((acc, v) => acc + (v.marcacoes ? v.marcacoes.length : 0), 0);
 
     const consultorCounts = {};
+    const modeloCounts = {};
     managerVehiclesList.forEach(v => {
         const consultor = (v.consultor || '').trim();
         if (consultor && consultor !== 'Não informado') {
             consultorCounts[consultor] = (consultorCounts[consultor] || 0) + 1;
+        }
+        const modelo = resolveCanonicalModel(v.modelo);
+        if (modelo && modelo !== 'Não informado' && modelo !== '-') {
+            modeloCounts[modelo] = (modeloCounts[modelo] || 0) + 1;
         }
     });
 
@@ -1516,11 +1567,24 @@ function updateManagerKpisFromList() {
         }
     }
 
+    let topModelo = 'Nenhum';
+    let maxModeloCount = 0;
+    for (const [modelo, count] of Object.entries(modeloCounts)) {
+        if (count > maxModeloCount) {
+            maxModeloCount = count;
+            topModelo = modelo;
+        }
+    }
+
     if (elements.kpiTotalVehicles) elements.kpiTotalVehicles.textContent = totalVehicles;
     if (elements.kpiTotalRevisions) elements.kpiTotalRevisions.textContent = totalRevisions;
     if (elements.kpiTopConsultor) {
         elements.kpiTopConsultor.textContent = topConsultor;
         elements.kpiTopConsultor.title = topConsultor;
+    }
+    if (elements.kpiTopModelo) {
+        elements.kpiTopModelo.textContent = topModelo;
+        elements.kpiTopModelo.title = topModelo;
     }
 }
 
@@ -1617,7 +1681,8 @@ function filterManagerDashboardTable() {
             identifier.includes(valPlacaChassi) ||
             (v.placa && v.placa.toUpperCase().includes(valPlacaChassi)) ||
             (v.chassi && v.chassi.toUpperCase().includes(valPlacaChassi));
-        const matchModelo = !valModelo || (v.modelo && v.modelo.toUpperCase().includes(valModelo));
+        const vehicleModelo = resolveCanonicalModel(v.modelo).toUpperCase();
+        const matchModelo = !valModelo || vehicleModelo === valModelo;
         const matchConsultor = !valConsultor || (v.consultor && v.consultor.toUpperCase().includes(valConsultor));
         return matchPlacaChassi && matchModelo && matchConsultor;
     });
@@ -2193,6 +2258,71 @@ function fillConsultantSelect(selectEl, preserveValue) {
 function populateConsultantSelects(editCurrentValue) {
     fillConsultantSelect(elements.regConsultor);
     fillConsultantSelect(elements.editVehConsultor, editCurrentValue);
+}
+
+/**
+ * Preenche um elemento <select> com os modelos fixos de veículos e eventuais valores legados.
+ */
+function fillModelSelect(selectEl, options = {}) {
+    if (!selectEl) return;
+    const {
+        preserveValue,
+        placeholder = 'Selecione um modelo...',
+        extraModels = []
+    } = options;
+    const rawCurrent = preserveValue !== undefined ? preserveValue : selectEl.value;
+    const currentValue = resolveCanonicalModel(rawCurrent);
+
+    selectEl.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = placeholder;
+    selectEl.appendChild(defaultOpt);
+
+    const modelSet = new Map();
+    FIXED_VEHICLE_MODELS.forEach(model => {
+        modelSet.set(model.toUpperCase(), model);
+    });
+
+    extraModels.forEach(rawExtra => {
+        const canonical = resolveCanonicalModel(rawExtra);
+        if (canonical && canonical !== 'Não informado' && canonical !== '-') {
+            const key = canonical.toUpperCase();
+            if (!modelSet.has(key)) {
+                modelSet.set(key, canonical);
+            }
+        }
+    });
+
+    if (currentValue) {
+        const key = currentValue.toUpperCase();
+        if (!modelSet.has(key)) {
+            modelSet.set(key, currentValue);
+        }
+    }
+
+    const sortedModels = Array.from(modelSet.values()).sort((a, b) =>
+        a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+    );
+
+    sortedModels.forEach(model => {
+        const opt = document.createElement('option');
+        opt.value = model;
+        opt.textContent = model;
+        selectEl.appendChild(opt);
+    });
+
+    selectEl.value = currentValue || '';
+}
+
+function populateModelSelects(editCurrentValue) {
+    fillModelSelect(elements.regModelo);
+    fillModelSelect(elements.editVehModelo, { preserveValue: editCurrentValue });
+    fillModelSelect(elements.filterModelo, {
+        placeholder: 'Todos os modelos',
+        extraModels: managerVehiclesList.map(v => v.modelo)
+    });
 }
 
 function openConsultantsModal() {
