@@ -80,13 +80,62 @@ const FIXED_VEHICLE_MODELS = [
     'Titano'
 ];
 
+const MODEL_CANONICAL_RULES = [
+    // Compostos mais específicos primeiro para evitar captura pelo nome curto
+    { model: 'Argo X', pattern: /\bargo\s*x\b|\bargox\b/ },
+    { model: 'Palio Weekend', pattern: /\bpalio\s*weekend\b|\bweekend\b/ },
+    { model: 'Grand Siena', pattern: /\bgrand?\s*siena\b/ },
+    { model: 'Fiat 500', pattern: /\bfiat\s*500\b|\bcinquecento\b/ },
+
+    // Modelos fixos principais (compila ramificações como T200, Abarth, 1.3, Drive, Volcano, etc.)
+    { model: 'Argo', pattern: /\bargo\b/ },
+    { model: 'Cronos', pattern: /\bcronos\b/ },
+    { model: 'Ducato', pattern: /\bducato\b/ },
+    { model: 'Fastback', pattern: /\bfastback\b/ },
+    { model: 'Mobi', pattern: /\bmobi\b/ },
+    { model: 'Palio', pattern: /\bpalio\b/ },
+    { model: 'Pulse', pattern: /\bpulse\b/ },
+    { model: 'Scudo', pattern: /\bscudo\b/ },
+    { model: 'Strada', pattern: /\bstrada\b/ },
+    { model: 'Titano', pattern: /\btitano\b/ },
+    { model: 'Fiat 500', pattern: /\b500\b/ },
+
+    // Outras famílias legadas comuns caso existam no histórico
+    { model: 'Toro', pattern: /\btoro\b/ },
+    { model: 'Fiorino', pattern: /\bfiorino\b/ },
+    { model: 'Uno', pattern: /\buno\b/ },
+    { model: 'Doblo', pattern: /\bdoblo\b/ },
+    { model: 'Punto', pattern: /\bpunto\b/ },
+    { model: 'Siena', pattern: /\bsiena\b/ },
+    { model: 'Linea', pattern: /\blinea\b/ },
+    { model: 'Bravo', pattern: /\bbravo\b/ },
+    { model: 'Idea', pattern: /\bidea\b/ },
+    { model: 'Stilo', pattern: /\bstilo\b/ },
+    { model: 'Freemont', pattern: /\bfreemont\b/ }
+];
+
 function resolveCanonicalModel(rawModel) {
     const trimmed = String(rawModel || '').trim();
     if (!trimmed) return '';
-    const canonical = FIXED_VEHICLE_MODELS.find(
-        m => m.localeCompare(trimmed, 'pt-BR', { sensitivity: 'base' }) === 0
-    );
-    return canonical || trimmed;
+
+    const normalized = trimmed
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/(pulse|fastback|strada|cronos|argo|mobi|palio|titano|scudo|ducato|toro|fiorino|uno|siena)(t\d+|abarth|drive|audace|impetus|volcano|freedom|ranch|ultra|endurance|like|trekking|limited|working|fire|attractive|sporting|essence|weekend|x)/g, '$1 $2')
+        .replace(/([a-z])(\d)/g, '$1 $2')
+        .replace(/(\d)([a-z])/g, '$1 $2')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    for (const rule of MODEL_CANONICAL_RULES) {
+        if (rule.pattern.test(normalized)) {
+            return rule.model;
+        }
+    }
+
+    return trimmed;
 }
 
 // Configurações ativas
@@ -858,7 +907,7 @@ function setupEventListeners() {
             // Preenche os dados no voucher
             elements.voucherPlacaChassi.textContent = getVehicleIdentifier(currentVehicle);
             if (elements.voucherModelo) {
-                elements.voucherModelo.textContent = currentVehicle.modelo || '-';
+                elements.voucherModelo.textContent = resolveCanonicalModel(currentVehicle.modelo) || '-';
             }
             elements.voucherConsultor.textContent = currentVehicle.consultor || '-';
             
@@ -1131,7 +1180,8 @@ async function saveEditedVehicle() {
 
     const id = elements.editVehId.value.trim();
     const { placa, chassi } = parseVehicleIdentifier(elements.editVehPlacaChassi.value);
-    const modelo = elements.editVehModelo ? elements.editVehModelo.value.trim() : '';
+    const rawModelo = elements.editVehModelo ? elements.editVehModelo.value.trim() : '';
+    const modelo = resolveCanonicalModel(rawModelo);
     const consultor = elements.editVehConsultor.value.trim();
 
     if (!id || !placa || !modelo || !consultor) {
@@ -1295,10 +1345,11 @@ async function registerVehicle(placa, chassi, modelo, consultor) {
         }
 
         // Dados padrão para o novo veículo
+        const compiledModelo = resolveCanonicalModel(modelo);
         const novoVeiculo = {
             placa: placa,
             chassi: chassi,
-            modelo: modelo,
+            modelo: compiledModelo,
             consultor: consultor,
             marcacoes: [],
             created_at: firebase.firestore.FieldValue.serverTimestamp(),
@@ -1490,9 +1541,10 @@ function renderSuggestions(vehicles, query) {
         const hasDistinctChassi = Boolean(placa && chassi && placa.toUpperCase() !== chassi.toUpperCase());
         const primaryValue = placa || chassi || '-';
         const primaryHighlighted = highlightMatch(primaryValue, query);
+        const compiledModelo = resolveCanonicalModel(vehicle.modelo);
         const subText = hasDistinctChassi
             ? `Chassi: ${highlightMatch(chassi, query)}`
-            : (vehicle.modelo ? `${vehicle.modelo}${vehicle.consultor ? ' • ' + vehicle.consultor : ''}` : (vehicle.consultor || 'Placa/Chassi'));
+            : (compiledModelo ? `${escapeHtml(compiledModelo)}${vehicle.consultor ? ' • ' + escapeHtml(vehicle.consultor) : ''}` : (escapeHtml(vehicle.consultor) || 'Placa/Chassi'));
 
         item.innerHTML = `
             <div class="autocomplete-item-icon">
@@ -1555,7 +1607,7 @@ function invalidateVehiclesCache() {
 
 function displayVehicleData(vehicle) {
     elements.infoPlacaChassi.textContent = getVehicleIdentifier(vehicle);
-    if (elements.infoModelo) elements.infoModelo.textContent = vehicle.modelo || '-';
+    if (elements.infoModelo) elements.infoModelo.textContent = resolveCanonicalModel(vehicle.modelo) || '-';
     elements.infoConsultor.textContent = vehicle.consultor || '-';
     
     // Converte timestamp do Firebase ou data normal
@@ -1764,7 +1816,7 @@ function renderManagerDashboardTable(vehicles) {
         placaChassiCell.textContent = identifier;
 
         const modeloCell = document.createElement('td');
-        modeloCell.textContent = vehicle.modelo || '-';
+        modeloCell.textContent = resolveCanonicalModel(vehicle.modelo) || '-';
 
         const consultorCell = document.createElement('td');
         consultorCell.textContent = vehicle.consultor || '-';
@@ -1871,7 +1923,7 @@ function exportManagerDataToExcel() {
 
         return [
             getVehicleIdentifier(vehicle),
-            vehicle.modelo || "-",
+            resolveCanonicalModel(vehicle.modelo) || "-",
             vehicle.consultor || "-",
             `${numMarcacoes} / 10`,
             dateStr
