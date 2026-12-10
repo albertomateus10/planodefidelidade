@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <!-- Folha de estilos personalizada -->
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=13">
 </head>
 
 <body>
@@ -300,79 +300,67 @@
         <!-- MODAL: Dashboard de Acesso do Gestor -->
         <div class="modal-overlay" id="manager-dashboard-modal">
             <div class="modal-content manager-modal-content">
-                <button class="modal-close" id="close-manager-dashboard">&times;</button>
-                
-                <div class="dashboard-header-wrapper" style="display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; padding-right: 30px;">
-                    <div style="display: flex; flex-direction: column;">
-                        <h3 class="modal-title" style="margin-bottom: 5px;">
-                            <i class="fas fa-chart-line" style="color: var(--brand-green);"></i> 
-                            Painel de dados
-                        </h3>
-                        <p class="modal-desc" style="margin-bottom: 0;">
-                            Consulte as estatísticas e informações detalhadas de todos os veículos cadastrados no sistema.
+                <div class="dashboard-header-wrapper">
+                    <div class="dashboard-header-titles">
+                        <h3 class="modal-title dashboard-title">Painel de Dados</h3>
+                        <p class="modal-desc dashboard-subtitle">
+                            Resumo de veículos cadastrados e histórico de revisões.
                         </p>
                     </div>
-                    <button id="btn-export-excel" class="btn-premium" style="width: auto; padding: 10px 20px; font-size: 0.85rem; background: linear-gradient(135deg, #107c41, #1f9a55); box-shadow: 0 4px 12px rgba(16, 124, 65, 0.25); height: fit-content; text-transform: none; font-family: 'Montserrat', sans-serif; font-weight: 700;">
-                        <i class="fas fa-file-excel"></i> Exportar Excel
-                    </button>
+                    <div class="dashboard-header-actions">
+                        <button type="button" id="btn-clear-dashboard-filters" class="btn-clear-filters" title="Limpar todos os filtros">
+                            Limpar filtros
+                        </button>
+                        <button type="button" id="btn-export-excel" class="btn-export-clean">
+                            <i class="fas fa-arrow-down"></i> Exportar Excel
+                        </button>
+                        <button type="button" class="modal-close dashboard-close-btn" id="close-manager-dashboard" title="Fechar">&times;</button>
+                    </div>
                 </div>
 
                 <!-- Cards de Estatísticas / KPIs -->
                 <div class="dashboard-kpis">
                     <div class="kpi-card">
-                        <div class="kpi-icon" style="background: linear-gradient(135deg, rgba(0, 184, 148, 0.15), rgba(0, 184, 148, 0.05)); color: #00b894;"><i class="fas fa-car"></i></div>
-                        <div class="kpi-data">
-                            <span class="kpi-value" id="kpi-total-vehicles">0</span>
-                            <span class="kpi-label">Veículos Cadastrados</span>
-                        </div>
+                        <span class="kpi-label">Veículos cadastrados</span>
+                        <span class="kpi-value" id="kpi-total-vehicles">0</span>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-icon" style="background: linear-gradient(135deg, rgba(9, 132, 227, 0.15), rgba(9, 132, 227, 0.05)); color: #0984e3;"><i class="fas fa-check-double"></i></div>
-                        <div class="kpi-data">
-                            <span class="kpi-value" id="kpi-total-revisions">0</span>
-                            <span class="kpi-label">Total de Revisões</span>
-                        </div>
+                        <span class="kpi-label">Total de revisões</span>
+                        <span class="kpi-value" id="kpi-total-revisions">0</span>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-icon" style="background: linear-gradient(135deg, rgba(241, 196, 15, 0.15), rgba(241, 196, 15, 0.05)); color: #f1c40f;"><i class="fas fa-user-tie"></i></div>
-                        <div class="kpi-data">
-                            <span class="kpi-value" id="kpi-top-consultor">-</span>
-                            <span class="kpi-label">Consultor Líder</span>
-                        </div>
+                        <span class="kpi-label">Consultor com mais registros</span>
+                        <span class="kpi-value kpi-value-text" id="kpi-top-consultor">-</span>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-icon" style="background: linear-gradient(135deg, rgba(46, 204, 113, 0.15), rgba(46, 204, 113, 0.05)); color: var(--brand-green);"><i class="fas fa-car"></i></div>
-                        <div class="kpi-data">
-                            <span class="kpi-value" id="kpi-top-modelo">-</span>
-                            <span class="kpi-label">Modelo Líder</span>
-                        </div>
+                        <span class="kpi-label">Modelo mais frequente</span>
+                        <span class="kpi-value kpi-value-text" id="kpi-top-modelo">-</span>
                     </div>
                 </div>
 
                 <!-- Barra de Filtros e Busca -->
                 <div class="dashboard-filters">
                     <div class="filter-group">
-                        <label for="filter-placa-chassi">Filtrar por Placa/Chassi</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="filter-placa-chassi" class="form-input filter-input" placeholder="Ex: ABC1D23 ou 9BD..." autocomplete="off">
-                        </div>
+                        <label for="filter-placa-chassi">Placa ou Chassi</label>
+                        <input type="text" id="filter-placa-chassi" class="form-input filter-input" placeholder="Buscar placa ou chassi..." autocomplete="off">
                     </div>
                     <div class="filter-group">
-                        <label for="filter-modelo">Filtrar por Modelo</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-car"></i>
-                            <select id="filter-modelo" class="form-input filter-input consultor-select">
-                                <option value="">Todos os modelos</option>
-                            </select>
-                        </div>
+                        <label for="filter-modelo">Modelo</label>
+                        <select id="filter-modelo" class="form-input filter-input filter-select">
+                            <option value="">Todos os modelos</option>
+                        </select>
                     </div>
                     <div class="filter-group">
-                        <label for="filter-consultor">Filtrar por Consultor</label>
-                        <div class="input-icon-wrapper">
-                            <i class="fas fa-user-tie"></i>
-                            <input type="text" id="filter-consultor" class="form-input filter-input" placeholder="Ex: João Silva" autocomplete="off">
-                        </div>
+                        <label for="filter-consultor">Consultor</label>
+                        <input type="text" id="filter-consultor" class="form-input filter-input" placeholder="Nome do consultor..." autocomplete="off">
+                    </div>
+                    <div class="filter-group">
+                        <label for="filter-date-start">Data inicial</label>
+                        <input type="date" id="filter-date-start" class="form-input filter-input">
+                    </div>
+                    <div class="filter-group">
+                        <label for="filter-date-end">Data final</label>
+                        <input type="date" id="filter-date-end" class="form-input filter-input">
                     </div>
                 </div>
 
@@ -381,11 +369,12 @@
                     <table class="dashboard-table" id="manager-table">
                         <thead>
                             <tr>
-                                <th>Placa/Chassi</th>
+                                <th>Placa / Chassi</th>
                                 <th>Modelo</th>
                                 <th>Consultor</th>
-                                <th style="text-align: center;">Revisões Realizadas</th>
-                                <th style="text-align: center;">Ações</th>
+                                <th style="text-align: center;">Cadastro</th>
+                                <th style="text-align: center;">Revisões</th>
+                                <th style="text-align: right;">Ações</th>
                             </tr>
                         </thead>
                         <tbody id="manager-table-body">
@@ -393,8 +382,7 @@
                         </tbody>
                     </table>
                     <div class="dashboard-table-empty" id="manager-table-empty">
-                        <i class="fas fa-folder-open"></i>
-                        <span>Nenhum veículo encontrado com os filtros aplicados.</span>
+                        <span>Nenhum veículo encontrado para os filtros selecionados.</span>
                     </div>
                 </div>
             </div>
@@ -614,7 +602,7 @@
 
     <!-- Configuração e Arquivos de Código -->
     <script src="config.js?v=3"></script>
-    <script src="app.js?v=15"></script>
+    <script src="app.js?v=17"></script>
 </body>
 
 </html>

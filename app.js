@@ -230,6 +230,9 @@ const elements = {
     filterPlacaChassi: document.getElementById('filter-placa-chassi'),
     filterModelo: document.getElementById('filter-modelo'),
     filterConsultor: document.getElementById('filter-consultor'),
+    filterDateStart: document.getElementById('filter-date-start'),
+    filterDateEnd: document.getElementById('filter-date-end'),
+    btnClearDashboardFilters: document.getElementById('btn-clear-dashboard-filters'),
     btnExportExcel: document.getElementById('btn-export-excel'),
     
     // Toast de notificação
@@ -499,6 +502,12 @@ function clearSensitiveClientState() {
     if (elements.voucherModelo) elements.voucherModelo.textContent = '-';
     if (elements.voucherConsultor) elements.voucherConsultor.textContent = '-';
     if (elements.voucherData) elements.voucherData.textContent = '-';
+
+    if (elements.filterPlacaChassi) elements.filterPlacaChassi.value = '';
+    if (elements.filterModelo) elements.filterModelo.value = '';
+    if (elements.filterConsultor) elements.filterConsultor.value = '';
+    if (elements.filterDateStart) elements.filterDateStart.value = '';
+    if (elements.filterDateEnd) elements.filterDateEnd.value = '';
 
     if (elements.managerTableBody) elements.managerTableBody.innerHTML = '';
     if (elements.listPendingUsers) elements.listPendingUsers.innerHTML = '';
@@ -993,6 +1002,17 @@ function setupEventListeners() {
             filterManagerDashboardTable();
         });
     }
+    [elements.filterDateStart, elements.filterDateEnd].forEach(dateInput => {
+        if (dateInput) {
+            dateInput.addEventListener('input', () => filterManagerDashboardTable());
+            dateInput.addEventListener('change', () => filterManagerDashboardTable());
+        }
+    });
+    if (elements.btnClearDashboardFilters) {
+        elements.btnClearDashboardFilters.addEventListener('click', () => {
+            resetDashboardFilters({ render: true });
+        });
+    }
 
     // Event Listeners do Painel de Aprovação e Gestão de Usuários
     if (elements.btnUsersPanel) {
@@ -1220,7 +1240,6 @@ async function saveEditedVehicle() {
                 modelo,
                 consultor
             };
-            updateManagerKpisFromList();
             fillModelSelect(elements.filterModelo, {
                 placeholder: 'Todos os modelos',
                 extraModels: managerVehiclesList.map(v => v.modelo)
@@ -1257,7 +1276,6 @@ async function deleteVehicleFromDb(vehicle) {
         }
 
         managerVehiclesList = managerVehiclesList.filter(v => v.id !== vehicle.id);
-        updateManagerKpisFromList();
         filterManagerDashboardTable();
         invalidateVehiclesCache();
 
@@ -1682,6 +1700,43 @@ function showLoader(show) {
 
 // ===== LÓGICA DO DASHBOARD DO GESTOR (CONSULTA E KPI) =====
 
+function getVehicleCreatedDate(vehicle) {
+    if (!vehicle || !vehicle.created_at) return null;
+    const raw = vehicle.created_at;
+    const date = (typeof raw.toDate === 'function') ? raw.toDate() : new Date(raw);
+    return isNaN(date.getTime()) ? null : date;
+}
+
+function formatVehicleDateShort(vehicle) {
+    const date = getVehicleCreatedDate(vehicle);
+    return date ? date.toLocaleDateString('pt-BR') : '-';
+}
+
+function parseLocalDateBoundary(dateStr, endOfDay = false) {
+    if (!dateStr) return null;
+    const parts = String(dateStr).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    const [year, month, day] = parts;
+    return endOfDay
+        ? new Date(year, month - 1, day, 23, 59, 59, 999)
+        : new Date(year, month - 1, day, 0, 0, 0, 0);
+}
+
+function resetDashboardFilters({ render = false } = {}) {
+    if (elements.filterPlacaChassi) elements.filterPlacaChassi.value = '';
+    fillModelSelect(elements.filterModelo, {
+        preserveValue: '',
+        placeholder: 'Todos os modelos',
+        extraModels: managerVehiclesList.map(v => v.modelo)
+    });
+    if (elements.filterConsultor) elements.filterConsultor.value = '';
+    if (elements.filterDateStart) elements.filterDateStart.value = '';
+    if (elements.filterDateEnd) elements.filterDateEnd.value = '';
+    if (render) {
+        filterManagerDashboardTable();
+    }
+}
+
 async function openManagerDashboard() {
     if (!requireApprovedSession()) return;
     if (!db) {
@@ -1690,12 +1745,7 @@ async function openManagerDashboard() {
     }
 
     // Limpa filtros antigos
-    if (elements.filterPlacaChassi) elements.filterPlacaChassi.value = '';
-    fillModelSelect(elements.filterModelo, {
-        preserveValue: '',
-        placeholder: 'Todos os modelos'
-    });
-    if (elements.filterConsultor) elements.filterConsultor.value = '';
+    resetDashboardFilters({ render: false });
 
     // Abre o modal
     showModal(elements.managerModal);
@@ -1704,7 +1754,7 @@ async function openManagerDashboard() {
     if (elements.managerTableBody) {
         elements.managerTableBody.innerHTML = `
             <tr>
-                <td colspan="5" style="text-align: center; padding: 30px; color: var(--text-muted);">
+                <td colspan="6" style="text-align: center; padding: 30px; color: var(--text-muted);">
                     <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 10px; display: block; color: var(--brand-green);"></i>
                     Carregando dados do servidor...
                 </td>
@@ -1718,9 +1768,13 @@ async function openManagerDashboard() {
         managerVehiclesList = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
-        }));
+        })).sort((a, b) => {
+            const da = getVehicleCreatedDate(a);
+            const dbDate = getVehicleCreatedDate(b);
+            return (dbDate ? dbDate.getTime() : 0) - (da ? da.getTime() : 0);
+        });
 
-        updateManagerKpisFromList();
+        updateManagerKpisFromList(managerVehiclesList);
         fillModelSelect(elements.filterModelo, {
             preserveValue: elements.filterModelo ? elements.filterModelo.value : '',
             placeholder: 'Todos os modelos',
@@ -1736,7 +1790,7 @@ async function openManagerDashboard() {
         if (elements.managerTableBody) {
             elements.managerTableBody.innerHTML = `
                 <tr>
-                    <td colspan="5" style="text-align: center; padding: 20px; color: var(--brand-red);">
+                    <td colspan="6" style="text-align: center; padding: 20px; color: var(--brand-red);">
                         <i class="fas fa-exclamation-triangle" style="font-size: 1.5rem; margin-bottom: 10px; display: block;"></i>
                         Erro ao carregar os dados do Firebase.
                     </td>
@@ -1746,13 +1800,14 @@ async function openManagerDashboard() {
     }
 }
 
-function updateManagerKpisFromList() {
-    const totalVehicles = managerVehiclesList.length;
-    const totalRevisions = managerVehiclesList.reduce((acc, v) => acc + (v.marcacoes ? v.marcacoes.length : 0), 0);
+function updateManagerKpisFromList(vehiclesList = managerVehiclesList) {
+    const list = Array.isArray(vehiclesList) ? vehiclesList : [];
+    const totalVehicles = list.length;
+    const totalRevisions = list.reduce((acc, v) => acc + (v.marcacoes ? v.marcacoes.length : 0), 0);
 
     const consultorCounts = {};
     const modeloCounts = {};
-    managerVehiclesList.forEach(v => {
+    list.forEach(v => {
         const consultor = (v.consultor || '').trim();
         if (consultor && consultor !== 'Não informado') {
             consultorCounts[consultor] = (consultorCounts[consultor] || 0) + 1;
@@ -1812,7 +1867,9 @@ function renderManagerDashboardTable(vehicles) {
         const identifier = getVehicleIdentifier(vehicle);
 
         const placaChassiCell = document.createElement('td');
-        placaChassiCell.style.fontWeight = '700';
+        placaChassiCell.style.fontWeight = '600';
+        placaChassiCell.style.color = '#0f172a';
+        placaChassiCell.style.fontVariantNumeric = 'tabular-nums';
         placaChassiCell.textContent = identifier;
 
         const modeloCell = document.createElement('td');
@@ -1821,18 +1878,30 @@ function renderManagerDashboardTable(vehicles) {
         const consultorCell = document.createElement('td');
         consultorCell.textContent = vehicle.consultor || '-';
 
+        const dataCell = document.createElement('td');
+        dataCell.style.textAlign = 'center';
+        dataCell.style.whiteSpace = 'nowrap';
+        dataCell.style.color = '#64748b';
+        dataCell.style.fontVariantNumeric = 'tabular-nums';
+        dataCell.textContent = formatVehicleDateShort(vehicle);
+
         const revisoesCell = document.createElement('td');
         revisoesCell.style.textAlign = 'center';
         const numMarcacoes = vehicle.marcacoes ? vehicle.marcacoes.length : 0;
         revisoesCell.innerHTML = `<span class="badge-table-revisions">${numMarcacoes} / 10</span>`;
 
         const actionsCell = document.createElement('td');
-        actionsCell.style.textAlign = 'center';
+        actionsCell.style.textAlign = 'right';
         actionsCell.style.whiteSpace = 'nowrap';
+
+        const actionsGroup = document.createElement('div');
+        actionsGroup.className = 'table-actions-group';
         
         const viewBtn = document.createElement('button');
+        viewBtn.type = 'button';
         viewBtn.className = 'btn-table-action';
-        viewBtn.innerHTML = '<i class="fas fa-eye"></i> Ver no Tabuleiro';
+        viewBtn.textContent = 'Abrir';
+        viewBtn.title = 'Abrir veículo no tabuleiro';
         viewBtn.addEventListener('click', () => {
             // Carrega veículo no app principal
             currentVehicle = vehicle;
@@ -1841,33 +1910,38 @@ function renderManagerDashboardTable(vehicles) {
             hideModal(elements.managerModal);
             showToast(`Veículo ${identifier} carregado!`, "success");
         });
-        actionsCell.appendChild(viewBtn);
+        actionsGroup.appendChild(viewBtn);
 
         // Botão Editar (disponível para Gestor e Consultor)
         const editBtn = document.createElement('button');
+        editBtn.type = 'button';
         editBtn.className = 'btn-table-edit';
-        editBtn.innerHTML = '<i class="fas fa-pen"></i> Editar';
+        editBtn.textContent = 'Editar';
         editBtn.title = 'Editar informações do veículo';
         editBtn.addEventListener('click', () => {
             openEditVehicleModal(vehicle);
         });
-        actionsCell.appendChild(editBtn);
+        actionsGroup.appendChild(editBtn);
 
         // Botão Excluir (disponível APENAS para Gestor)
         if (gestor) {
             const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
             deleteBtn.className = 'btn-table-delete';
-            deleteBtn.innerHTML = '<i class="fas fa-trash-alt"></i> Excluir';
+            deleteBtn.textContent = 'Excluir';
             deleteBtn.title = 'Excluir veículo do banco de dados';
             deleteBtn.addEventListener('click', async () => {
                 await deleteVehicleFromDb(vehicle);
             });
-            actionsCell.appendChild(deleteBtn);
+            actionsGroup.appendChild(deleteBtn);
         }
+
+        actionsCell.appendChild(actionsGroup);
 
         tr.appendChild(placaChassiCell);
         tr.appendChild(modeloCell);
         tr.appendChild(consultorCell);
+        tr.appendChild(dataCell);
         tr.appendChild(revisoesCell);
         tr.appendChild(actionsCell);
 
@@ -1879,6 +1953,8 @@ function filterManagerDashboardTable() {
     const valPlacaChassi = elements.filterPlacaChassi ? elements.filterPlacaChassi.value.trim().toUpperCase() : '';
     const valModelo = elements.filterModelo ? elements.filterModelo.value.trim().toUpperCase() : '';
     const valConsultor = elements.filterConsultor ? elements.filterConsultor.value.trim().toUpperCase() : '';
+    const startBoundary = parseLocalDateBoundary(elements.filterDateStart ? elements.filterDateStart.value : '', false);
+    const endBoundary = parseLocalDateBoundary(elements.filterDateEnd ? elements.filterDateEnd.value : '', true);
 
     const filtered = managerVehiclesList.filter(v => {
         const identifier = getVehicleIdentifier(v).toUpperCase();
@@ -1889,9 +1965,22 @@ function filterManagerDashboardTable() {
         const vehicleModelo = resolveCanonicalModel(v.modelo).toUpperCase();
         const matchModelo = !valModelo || vehicleModelo === valModelo;
         const matchConsultor = !valConsultor || (v.consultor && v.consultor.toUpperCase().includes(valConsultor));
-        return matchPlacaChassi && matchModelo && matchConsultor;
+
+        let matchDate = true;
+        if (startBoundary || endBoundary) {
+            const vehicleDate = getVehicleCreatedDate(v);
+            if (!vehicleDate) {
+                matchDate = false;
+            } else {
+                if (startBoundary && vehicleDate < startBoundary) matchDate = false;
+                if (endBoundary && vehicleDate > endBoundary) matchDate = false;
+            }
+        }
+
+        return matchPlacaChassi && matchModelo && matchConsultor && matchDate;
     });
 
+    updateManagerKpisFromList(filtered);
     renderManagerDashboardTable(filtered);
 }
 
