@@ -3,8 +3,9 @@
 // Estado da Aplicação
 let db = null; // Banco de dados do Firestore
 let currentVehicle = null;
-let isAdmin = true;
+let isCurrentUserApproved = false;
 let currentUserRole = 'Consultor'; // 'Gestor' ou 'Consultor'
+let activeUsersListenerMode = null;
 let managerVehiclesList = []; // Cache local de veículos para o dashboard do gestor
 let currentFilteredVehiclesList = []; // Lista filtrada de veículos em exibição no dashboard
 
@@ -18,7 +19,27 @@ function normalizeUserRole(cargo) {
 }
 
 function isCurrentUserGestor() {
-    return currentUserRole === 'Gestor';
+    return isCurrentUserApproved && currentUserRole === 'Gestor';
+}
+
+function requireApprovedSession() {
+    const user = (typeof firebase !== 'undefined' && firebase.apps.length)
+        ? firebase.auth().currentUser
+        : null;
+    if (!user || !isCurrentUserApproved) {
+        showToast("Acesso permitido apenas para usuários cadastrados e aprovados.", "error");
+        return false;
+    }
+    return true;
+}
+
+function requireGestorSession(actionMessage = "Acesso restrito a Gestores.") {
+    if (!requireApprovedSession()) return false;
+    if (!isCurrentUserGestor()) {
+        showToast(actionMessage, "error");
+        return false;
+    }
+    return true;
 }
 
 function getVehicleIdentifier(vehicle) {
@@ -78,7 +99,7 @@ let activeConfig = {
         messagingSenderId: "",
         appId: ""
     },
-    adminPin: "1234"
+    adminPin: ""
 };
 
 // Elementos do DOM
@@ -330,7 +351,7 @@ function setupLandingScreen() {
 // 1. Carregamento das Configurações (config.js ou localStorage)
 function loadConfiguration() {
     const defaultCfg = (typeof CONFIG !== 'undefined' && CONFIG.FIREBASE_CONFIG) ? CONFIG.FIREBASE_CONFIG : {};
-    const defaultPin = (typeof CONFIG !== 'undefined' && CONFIG.ADMIN_PIN) ? CONFIG.ADMIN_PIN : "1234";
+    const defaultPin = (typeof CONFIG !== 'undefined' && CONFIG.ADMIN_PIN) ? CONFIG.ADMIN_PIN : "";
 
     // Prioridade 1: LocalStorage (configurações salvas pela UI), usando config.js como fallback por campo
     const localApiKey = localStorage.getItem('sm_fb_apiKey');
@@ -400,70 +421,184 @@ function initFirebase() {
     }
 }
 
+function clearSensitiveClientState() {
+    isCurrentUserApproved = false;
+    currentUserRole = 'Consultor';
+    activeUsersListenerMode = null;
+
+    if (typeof pendingUsersUnsubscribe === 'function') {
+        pendingUsersUnsubscribe();
+        pendingUsersUnsubscribe = null;
+    }
+    if (typeof consultantsUnsubscribe === 'function') {
+        consultantsUnsubscribe();
+        consultantsUnsubscribe = null;
+    }
+
+    managerVehiclesList = [];
+    currentFilteredVehiclesList = [];
+    currentLoadedUsers = [];
+    consultantsList = [];
+    invalidateVehiclesCache();
+    populateConsultantSelects();
+
+    if (elements.searchInput) elements.searchInput.value = '';
+    hideSuggestions();
+    resetVehicleDisplay();
+
+    if (elements.voucherPlacaChassi) elements.voucherPlacaChassi.textContent = '-';
+    if (elements.voucherModelo) elements.voucherModelo.textContent = '-';
+    if (elements.voucherConsultor) elements.voucherConsultor.textContent = '-';
+    if (elements.voucherData) elements.voucherData.textContent = '-';
+
+    if (elements.managerTableBody) elements.managerTableBody.innerHTML = '';
+    if (elements.listPendingUsers) elements.listPendingUsers.innerHTML = '';
+    if (elements.listRegisteredUsers) elements.listRegisteredUsers.innerHTML = '';
+    if (elements.consultantsListContainer) elements.consultantsListContainer.innerHTML = '';
+
+    if (elements.kpiTotalVehicles) elements.kpiTotalVehicles.textContent = '0';
+    if (elements.kpiTotalRevisions) elements.kpiTotalRevisions.textContent = '0';
+    if (elements.kpiTopConsultor) {
+        elements.kpiTopConsultor.textContent = '-';
+        elements.kpiTopConsultor.title = '';
+    }
+    if (elements.kpiTopModelo) {
+        elements.kpiTopModelo.textContent = '-';
+        elements.kpiTopModelo.title = '';
+    }
+
+    if (elements.badgePendingIndicator) {
+        elements.badgePendingIndicator.style.display = 'none';
+        elements.badgePendingIndicator.textContent = '0';
+    }
+    if (elements.countPendingTab) {
+        elements.countPendingTab.style.display = 'none';
+        elements.countPendingTab.textContent = '0';
+    }
+
+    [
+        elements.voucherModal,
+        elements.managerModal,
+        elements.usersModal,
+        elements.consultantsModal,
+        elements.registerVehicleModal,
+        elements.editVehicleModal,
+        elements.configModal
+    ].forEach(modal => {
+        if (modal) hideModal(modal);
+    });
+
+    applyUserPermissions();
+}
+
+function handleAccessRevoked(message) {
+    const landingScreen = document.getElementById('landing-screen');
+    const mainApp = document.getElementById('main-app');
+    const user = (typeof firebase !== 'undefined' && firebase.apps.length)
+        ? firebase.auth().currentUser
+        : null;
+
+    clearSensitiveClientState();
+
+    if (mainApp) {
+        mainApp.style.display = 'none';
+        mainApp.classList.add('main-app-hidden');
+    }
+    if (landingScreen) {
+        landingScreen.style.display = 'flex';
+        landingScreen.classList.remove('hide');
+    }
+
+    if (user) {
+        showLandingPendingBox(user, user.displayName || formatNameFromEmail(user.email));
+    } else {
+        showLandingLoginBox();
+    }
+
+    if (message) {
+        showToast(message, "error");
+    }
+}
+
 async function validateAuthenticatedUser(user, isManualCheck = false) {
     const landingScreen = document.getElementById('landing-screen');
     const mainApp = document.getElementById('main-app');
 
-    if (!user) return;
+    if (!user) {
+        clearSensitiveClientState();
+        return;
+    }
 
-    if (db) {
-        try {
-            const userDoc = await db.collection('usuarios').doc(user.uid).get();
-            if (!userDoc.exists) {
-                const nome = user.displayName || formatNameFromEmail(user.email);
-                await db.collection('usuarios').doc(user.uid).set({
-                    uid: user.uid,
-                    nome,
-                    email: user.email,
-                    cargo: 'Consultor',
-                    aprovado: false,
-                    fotoUrl: user.photoURL || '',
-                    created_at: firebase.firestore.FieldValue.serverTimestamp()
-                });
-                mainApp.style.display = 'none';
-                landingScreen.style.display = 'flex';
-                landingScreen.classList.remove('hide');
-                showLandingPendingBox(user, nome);
-                showToast("Cadastro realizado! Aguarde a liberação de um Gestor.", "success");
-                return;
-            }
+    if (!db) {
+        clearSensitiveClientState();
+        showToast("Banco de dados Firebase não inicializado.", "error");
+        return;
+    }
 
-            const userData = userDoc.data();
-            if (!userData.aprovado) {
-                mainApp.style.display = 'none';
-                landingScreen.style.display = 'flex';
-                landingScreen.classList.remove('hide');
-                showLandingPendingBox(user, userData.nome);
-                if (isManualCheck) {
-                    showToast("Seu cadastro ainda está aguardando aprovação do Gestor.", "error");
-                }
-                return;
-            }
+    try {
+        const userDoc = await db.collection('usuarios').doc(user.uid).get();
+        if (!userDoc.exists) {
+            const nome = user.displayName || formatNameFromEmail(user.email);
+            await db.collection('usuarios').doc(user.uid).set({
+                uid: user.uid,
+                nome,
+                email: user.email,
+                cargo: 'Consultor',
+                aprovado: false,
+                fotoUrl: user.photoURL || '',
+                created_at: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            clearSensitiveClientState();
+            mainApp.style.display = 'none';
+            mainApp.classList.add('main-app-hidden');
+            landingScreen.style.display = 'flex';
+            landingScreen.classList.remove('hide');
+            showLandingPendingBox(user, nome);
+            showToast("Cadastro realizado! Aguarde a liberação de um Gestor.", "success");
+            return;
+        }
 
-            currentUserRole = normalizeUserRole(userData.cargo);
-            applyUserPermissions();
-        } catch (error) {
-            console.error("Erro ao verificar liberação de usuário:", error);
-            if (error.code === 'permission-denied') {
-                showToast("Erro de permissão no Firestore para a coleção 'usuarios'.", "error");
-            } else {
-                showToast("Erro de conexão ao validar sua conta.", "error");
+        const userData = userDoc.data();
+        if (!userData || userData.aprovado !== true) {
+            clearSensitiveClientState();
+            mainApp.style.display = 'none';
+            mainApp.classList.add('main-app-hidden');
+            landingScreen.style.display = 'flex';
+            landingScreen.classList.remove('hide');
+            showLandingPendingBox(user, userData ? userData.nome : '');
+            if (isManualCheck) {
+                showToast("Seu cadastro ainda está aguardando aprovação do Gestor.", "error");
             }
             return;
         }
+
+        isCurrentUserApproved = true;
+        currentUserRole = normalizeUserRole(userData.cargo);
+        applyUserPermissions();
+    } catch (error) {
+        clearSensitiveClientState();
+        console.error("Erro ao verificar liberação de usuário:", error);
+        if (error.code === 'permission-denied') {
+            showToast("Erro de permissão no Firestore para a coleção 'usuarios'.", "error");
+        } else {
+            showToast("Erro de conexão ao validar sua conta.", "error");
+        }
+        return;
     }
 
     showLandingLoginBox();
     document.getElementById('user-email-display').textContent = user.email;
 
-    // Iniciar listener de novos usuários pendentes e consultores em tempo real
+    // Iniciar listener de usuários/permissões e consultores em tempo real
     setupPendingUsersBadgeListener();
     setupConsultantsListener();
 
     // Transição suave para o App
     landingScreen.classList.add('hide');
     setTimeout(() => {
+        if (!isCurrentUserApproved || !firebase.auth().currentUser) return;
         landingScreen.style.display = 'none';
+        mainApp.classList.remove('main-app-hidden');
         mainApp.style.display = 'block';
         document.body.style.overflow = '';
     }, 600);
@@ -499,29 +634,14 @@ function setupAuthListener() {
         } else {
             console.log("Usuário não autenticado");
             document.getElementById('user-email-display').textContent = "-";
-            
-            if (pendingUsersUnsubscribe) {
-                pendingUsersUnsubscribe();
-                pendingUsersUnsubscribe = null;
-            }
-            if (consultantsUnsubscribe) {
-                consultantsUnsubscribe();
-                consultantsUnsubscribe = null;
-            }
-            consultantsList = [];
-            populateConsultantSelects();
-
-            if (elements.badgePendingIndicator) {
-                elements.badgePendingIndicator.style.display = 'none';
-            }
+            clearSensitiveClientState();
 
             // Exibir a tela de login
             mainApp.style.display = 'none';
+            mainApp.classList.add('main-app-hidden');
             landingScreen.style.display = 'flex';
             landingScreen.classList.remove('hide');
             showLandingLoginBox();
-
-            resetVehicleDisplay();
         }
     });
 }
@@ -531,6 +651,7 @@ function setupEventListeners() {
     // Form de Busca
     elements.searchForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!requireApprovedSession()) return;
         const query = elements.searchInput.value.trim().toUpperCase();
         if (!query) return;
         hideSuggestions();
@@ -542,6 +663,10 @@ function setupEventListeners() {
     let autocompleteActiveIndex = -1;
 
     elements.searchInput.addEventListener('input', (e) => {
+        if (!isCurrentUserApproved) {
+            hideSuggestions();
+            return;
+        }
         const query = e.target.value.trim().toUpperCase();
         clearTimeout(autocompleteTimer);
         autocompleteActiveIndex = -1;
@@ -591,6 +716,7 @@ function setupEventListeners() {
     // Form de Cadastro
     elements.registerForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (!requireApprovedSession()) return;
         const { placa, chassi } = parseVehicleIdentifier(elements.regPlacaChassi.value);
         const modelo = elements.regModelo.value.trim();
         const consultor = elements.regConsultor.value.trim();
@@ -614,7 +740,7 @@ function setupEventListeners() {
         const storageBucket = elements.cfgStorageBucket.value.trim();
         const messagingSenderId = elements.cfgMessagingSenderId.value.trim();
         const appId = elements.cfgAppId.value.trim();
-        const pin = elements.cfgPin.value.trim() || "1234";
+        const pin = elements.cfgPin.value.trim();
 
         localStorage.setItem('sm_fb_apiKey', apiKey);
         localStorage.setItem('sm_fb_authDomain', authDomain);
@@ -647,6 +773,7 @@ function setupEventListeners() {
     if (configTrigger) {
         configTrigger.addEventListener('contextmenu', (e) => {
             e.preventDefault();
+            if (!requireGestorSession("Acesso restrito a Gestores.")) return;
             elements.cfgApiKey.value = activeConfig.firebaseConfig.apiKey;
             elements.cfgAuthDomain.value = activeConfig.firebaseConfig.authDomain;
             elements.cfgProjectId.value = activeConfig.firebaseConfig.projectId;
@@ -661,6 +788,7 @@ function setupEventListeners() {
     // Clique livre no tabuleiro principal para adicionar/remover checks
     if (elements.mainBoard) {
         elements.mainBoard.addEventListener('click', async (e) => {
+            if (!requireApprovedSession()) return;
             // Se clicou em um check existente, remove
             const existing = e.target.closest('.check-mark-free');
             if (existing) {
@@ -721,6 +849,7 @@ function setupEventListeners() {
     // Event Listeners do Voucher
     if (elements.btnGerarVoucher) {
         elements.btnGerarVoucher.addEventListener('click', () => {
+            if (!requireApprovedSession()) return;
             if (!currentVehicle) {
                 showToast("Busque ou cadastre um veículo antes para gerar o voucher.", "error");
                 return;
@@ -929,7 +1058,11 @@ function applyUserPermissions() {
     if (elements.userRoleBadge) {
         elements.userRoleBadge.textContent = currentUserRole;
         elements.userRoleBadge.className = `user-role-badge ${gestor ? 'role-gestor' : 'role-consultor'}`;
-        elements.userRoleBadge.style.display = 'inline-flex';
+        elements.userRoleBadge.style.display = isCurrentUserApproved ? 'inline-flex' : 'none';
+    }
+
+    if (elements.btnUsersPanel) {
+        elements.btnUsersPanel.style.display = (isCurrentUserApproved && gestor) ? 'inline-flex' : 'none';
     }
 
     if (elements.btnDeleteVehicle) {
@@ -947,6 +1080,13 @@ function applyUserPermissions() {
         elements.btnManageConsultantsEdit.style.display = gestor ? 'inline-flex' : 'none';
     }
 
+    if (isCurrentUserApproved && db) {
+        const expectedMode = gestor ? 'gestor' : 'self';
+        if (activeUsersListenerMode && activeUsersListenerMode !== expectedMode) {
+            setupPendingUsersBadgeListener();
+        }
+    }
+
     // Se o modal do relatório geral estiver aberto, re-renderiza a tabela para refletir o botão de excluir
     if (elements.managerModal && elements.managerModal.classList.contains('active')) {
         renderManagerDashboardTable(currentFilteredVehiclesList);
@@ -955,6 +1095,7 @@ function applyUserPermissions() {
 
 // Abrir modal de cadastro de veículo
 function openRegisterVehicleModal() {
+    if (!requireApprovedSession()) return;
     if (!elements.registerVehicleModal) return;
     if (elements.registerForm) {
         elements.registerForm.reset();
@@ -969,6 +1110,7 @@ function openRegisterVehicleModal() {
 
 // Abrir modal de edição de veículo (disponível para Gestor e Consultor)
 function openEditVehicleModal(vehicle) {
+    if (!requireApprovedSession()) return;
     if (!vehicle || !elements.editVehicleModal) return;
     const identifier = getVehicleIdentifier(vehicle);
     elements.editVehId.value = vehicle.id || '';
@@ -981,6 +1123,7 @@ function openEditVehicleModal(vehicle) {
 
 // Salvar edição das informações do veículo no Firestore (permitido para Gestor e Consultor)
 async function saveEditedVehicle() {
+    if (!requireApprovedSession()) return;
     if (!db) {
         showToast("Banco de dados Firebase não inicializado.", "error");
         return;
@@ -1046,8 +1189,7 @@ async function saveEditedVehicle() {
 
 // Excluir veículo do banco de dados (PERMITIDO APENAS PARA GESTOR)
 async function deleteVehicleFromDb(vehicle) {
-    if (!isCurrentUserGestor()) {
-        showToast("Apenas usuários com nível Gestor podem excluir veículos do banco de dados.", "error");
+    if (!requireGestorSession("Apenas usuários com nível Gestor podem excluir veículos do banco de dados.")) {
         return;
     }
 
@@ -1080,6 +1222,7 @@ async function deleteVehicleFromDb(vehicle) {
 
 // Busca Veículo por Placa ou Chassi
 async function searchVehicle(query) {
+    if (!requireApprovedSession()) return;
     if (!db) {
         showToast("Banco de dados Firebase não inicializado.", "error");
         return;
@@ -1128,6 +1271,7 @@ async function searchVehicle(query) {
 
 // Cadastra um novo veículo
 async function registerVehicle(placa, chassi, modelo, consultor) {
+    if (!requireApprovedSession()) return;
     if (!db) {
         showToast("Banco de dados Firebase não inicializado.", "error");
         return;
@@ -1186,6 +1330,7 @@ async function registerVehicle(placa, chassi, modelo, consultor) {
 
 // Salva marcacoes no Firestore e re-renderiza
 async function saveCheckmarks(marcacoes) {
+    if (!requireApprovedSession()) return;
     if (!db || !currentVehicle) return;
     try {
         await db.collection('veiculos').doc(currentVehicle.id).update({
@@ -1284,7 +1429,10 @@ let vehiclesCacheTimestamp = 0;
 const CACHE_TTL = 60000; // 1 minuto de cache
 
 async function searchVehiclesAutocomplete(query) {
-    if (!db) return;
+    if (!db || !isCurrentUserApproved) {
+        hideSuggestions();
+        return;
+    }
 
     try {
         let allVehicles = [];
@@ -1427,7 +1575,11 @@ function displayVehicleData(vehicle) {
 
 function resetVehicleDisplay() {
     currentVehicle = null;
-    elements.vehicleDetails.style.display = 'none';
+    if (elements.vehicleDetails) elements.vehicleDetails.style.display = 'none';
+    if (elements.infoPlacaChassi) elements.infoPlacaChassi.textContent = '-';
+    if (elements.infoModelo) elements.infoModelo.textContent = '-';
+    if (elements.infoConsultor) elements.infoConsultor.textContent = '-';
+    if (elements.infoData) elements.infoData.textContent = '-';
     if (elements.mainBoard) elements.mainBoard.querySelectorAll('.check-mark-free').forEach(el => el.remove());
     if (elements.voucherBoard) elements.voucherBoard.querySelectorAll('.check-mark-free').forEach(el => el.remove());
 }
@@ -1479,6 +1631,7 @@ function showLoader(show) {
 // ===== LÓGICA DO DASHBOARD DO GESTOR (CONSULTA E KPI) =====
 
 async function openManagerDashboard() {
+    if (!requireApprovedSession()) return;
     if (!db) {
         showToast("Banco de dados Firebase não inicializado.", "error");
         return;
@@ -1691,6 +1844,7 @@ function filterManagerDashboardTable() {
 }
 
 function exportManagerDataToExcel() {
+    if (!requireApprovedSession()) return;
     if (!currentFilteredVehiclesList || currentFilteredVehiclesList.length === 0) {
         showToast("Não há dados disponíveis para exportar.", "error");
         return;
@@ -1825,48 +1979,81 @@ function escapeHtml(str) {
 
 // Listener em tempo real para contagem de solicitações pendentes, atualização do badge e sincronia de cargo
 function setupPendingUsersBadgeListener() {
-    if (!db) return;
+    if (!db || !isCurrentUserApproved) return;
+    const currentUser = firebase.auth().currentUser;
+    if (!currentUser) return;
+
     if (pendingUsersUnsubscribe) {
         pendingUsersUnsubscribe();
+        pendingUsersUnsubscribe = null;
     }
 
+    const mode = isCurrentUserGestor() ? 'gestor' : 'self';
+    activeUsersListenerMode = mode;
+
     try {
-        pendingUsersUnsubscribe = db.collection('usuarios').onSnapshot(snapshot => {
-            let pendingCount = 0;
-            const currentUser = firebase.auth().currentUser;
+        if (mode === 'gestor') {
+            pendingUsersUnsubscribe = db.collection('usuarios').onSnapshot(snapshot => {
+                let pendingCount = 0;
+                let selfDocData = null;
 
-            snapshot.forEach(doc => {
-                const data = doc.data();
-                if (data && !data.aprovado) {
-                    pendingCount++;
-                }
-                if (currentUser && doc.id === currentUser.uid && data) {
-                    const updatedRole = normalizeUserRole(data.cargo);
-                    if (updatedRole !== currentUserRole) {
-                        currentUserRole = updatedRole;
-                        applyUserPermissions();
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    if (data && !data.aprovado) {
+                        pendingCount++;
                     }
-                }
-            });
+                    if (doc.id === currentUser.uid) {
+                        selfDocData = data || {};
+                    }
+                });
 
-            if (elements.badgePendingIndicator) {
-                elements.badgePendingIndicator.textContent = pendingCount;
-                elements.badgePendingIndicator.style.display = pendingCount > 0 ? 'inline-block' : 'none';
-            }
-            if (elements.countPendingTab) {
-                elements.countPendingTab.textContent = pendingCount;
-                elements.countPendingTab.style.display = pendingCount > 0 ? 'inline-flex' : 'none';
-            }
-        }, error => {
-            console.warn("Aviso ao escutar novos cadastros pendentes:", error);
-        });
+                if (!selfDocData || selfDocData.aprovado !== true) {
+                    handleAccessRevoked("Seu acesso ao sistema foi revogado.");
+                    return;
+                }
+
+                const updatedRole = normalizeUserRole(selfDocData.cargo);
+                if (updatedRole !== currentUserRole) {
+                    currentUserRole = updatedRole;
+                    applyUserPermissions();
+                }
+
+                if (elements.badgePendingIndicator) {
+                    elements.badgePendingIndicator.textContent = pendingCount;
+                    elements.badgePendingIndicator.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+                }
+                if (elements.countPendingTab) {
+                    elements.countPendingTab.textContent = pendingCount;
+                    elements.countPendingTab.style.display = pendingCount > 0 ? 'inline-flex' : 'none';
+                }
+            }, error => {
+                console.warn("Aviso ao escutar novos cadastros pendentes:", error);
+            });
+        } else {
+            pendingUsersUnsubscribe = db.collection('usuarios').doc(currentUser.uid).onSnapshot(doc => {
+                const data = doc.exists ? doc.data() : null;
+                if (!data || data.aprovado !== true) {
+                    handleAccessRevoked("Seu acesso ao sistema foi revogado.");
+                    return;
+                }
+
+                const updatedRole = normalizeUserRole(data.cargo);
+                if (updatedRole !== currentUserRole) {
+                    currentUserRole = updatedRole;
+                    applyUserPermissions();
+                }
+            }, error => {
+                console.warn("Aviso ao validar permissão do usuário:", error);
+            });
+        }
     } catch (e) {
-        console.warn("Erro ao configurar listener do badge:", e);
+        console.warn("Erro ao configurar listener de permissões:", e);
     }
 }
 
 // Abrir Modal de Gestão de Usuários
 async function openUsersManagementPanel() {
+    if (!requireGestorSession("Apenas Gestores podem gerenciar usuários.")) return;
     showModal(elements.usersModal);
     await loadUsersList();
     
@@ -1908,6 +2095,7 @@ function switchUsersTab(tabName) {
 
 // Carregar lista de usuários diretamente da coleção 'usuarios' do Firestore
 async function loadUsersList() {
+    if (!requireGestorSession("Apenas Gestores podem consultar a lista de usuários.")) return;
     if (!db) {
         showToast("Firebase não está conectado.", "error");
         return;
@@ -2066,6 +2254,7 @@ function renderUsersPanel(users) {
 
 // Ação: Aprovar Usuário
 async function handleUserApprove(uid) {
+    if (!requireGestorSession("Apenas Gestores podem aprovar usuários.")) return;
     if (!db) {
         showToast("Firebase não está conectado.", "error");
         return;
@@ -2091,6 +2280,7 @@ async function handleUserApprove(uid) {
 
 // Ação: Recusar Usuário (Remove solicitação)
 async function handleUserReject(uid, userName) {
+    if (!requireGestorSession("Apenas Gestores podem recusar solicitações.")) return;
     if (!db) {
         showToast("Firebase não está conectado.", "error");
         return;
@@ -2113,6 +2303,7 @@ async function handleUserReject(uid, userName) {
 
 // Ação: Alterar Cargo de Usuário já Cadastrado
 async function handleUserRoleChange(uid, newRole) {
+    if (!requireGestorSession("Apenas Gestores podem alterar níveis de acesso.")) return;
     if (!db) {
         showToast("Firebase não está conectado.", "error");
         return;
@@ -2140,6 +2331,7 @@ async function handleUserRoleChange(uid, newRole) {
 
 // Ação: Excluir Usuário
 async function handleUserDelete(uid, userName) {
+    if (!requireGestorSession("Apenas Gestores podem excluir usuários.")) return;
     if (!db) {
         showToast("Firebase não está conectado.", "error");
         return;
@@ -2158,6 +2350,10 @@ async function handleUserDelete(uid, userName) {
 
     try {
         await db.collection('usuarios').doc(uid).delete();
+        if (currentUser && currentUser.uid === uid) {
+            handleAccessRevoked("Seu acesso foi removido.");
+            return;
+        }
         showToast("Usuário excluído com sucesso.", "success");
         await loadUsersList();
     } catch (error) {
@@ -2186,7 +2382,7 @@ let consultantsUnsubscribe = null;
  * e mantém os selects e o modal sincronizados.
  */
 function setupConsultantsListener() {
-    if (!db) return;
+    if (!db || !isCurrentUserApproved) return;
     if (consultantsUnsubscribe) {
         consultantsUnsubscribe();
     }
@@ -2326,10 +2522,7 @@ function populateModelSelects(editCurrentValue) {
 }
 
 function openConsultantsModal() {
-    if (!isCurrentUserGestor()) {
-        showToast("Apenas gestores podem cadastrar consultores.", "error");
-        return;
-    }
+    if (!requireGestorSession("Apenas gestores podem cadastrar consultores.")) return;
     if (!elements.consultantsModal) return;
 
     renderConsultantsModalList();
@@ -2405,10 +2598,7 @@ function renderConsultantsModalList() {
 }
 
 async function handleConsultantCreate() {
-    if (!isCurrentUserGestor()) {
-        showToast("Apenas gestores podem cadastrar consultores.", "error");
-        return;
-    }
+    if (!requireGestorSession("Apenas gestores podem cadastrar consultores.")) return;
     if (!db) {
         showToast("Banco de dados Firebase não inicializado.", "error");
         return;
@@ -2454,10 +2644,7 @@ async function handleConsultantCreate() {
 }
 
 async function handleConsultantDelete(id, nome) {
-    if (!isCurrentUserGestor()) {
-        showToast("Apenas gestores podem excluir consultores.", "error");
-        return;
-    }
+    if (!requireGestorSession("Apenas gestores podem excluir consultores.")) return;
     if (!db || !id) return;
 
     const confirmed = confirm(`Deseja excluir o consultor "${nome}" da lista de seleção?`);

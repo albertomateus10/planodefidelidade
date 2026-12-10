@@ -11,8 +11,5 @@ const CONFIG = {
         messagingSenderId: "71562856198",
         appId: "1:71562856198:web:e3281d796d1be700cc8087",
         measurementId: "G-45NE30NMWR"
-    },
-    
-    // PIN de Administrador (para permitir marcar e desmarcar as revisões)
-    ADMIN_PIN: "1234"
+    }
 };

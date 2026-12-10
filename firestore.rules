@@ -2,20 +2,70 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Permite leitura e escrita pública para a coleção 'veiculos'
-    // Nota: Em produção, configure regras adequadas para restringir a escrita ao administrador.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myUserPath() {
+      return /databases/$(database)/documents/usuarios/$(request.auth.uid);
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(myUserPath());
+    }
+
+    function myUserData() {
+      return get(myUserPath()).data;
+    }
+
+    // Somente usuários autenticados e aprovados por um Gestor podem acessar o sistema
+    function isApprovedUser() {
+      return userDocExists()
+        && ('aprovado' in myUserData())
+        && myUserData().aprovado == true;
+    }
+
+    function isGestor() {
+      return isApprovedUser()
+        && ('cargo' in myUserData())
+        && myUserData().cargo is string
+        && myUserData().cargo.lower() in ['gestor', 'administrador', 'admin'];
+    }
+
+    // Dados de veículos/clientes: bloqueados para não autenticados e não aprovados
     match /veiculos/{veiculoId} {
-      allow read, write: if true;
+      allow read, create, update: if isApprovedUser();
+      allow delete: if isGestor();
     }
 
-    // Permite leitura e escrita para a coleção 'usuarios'
+    // Usuários: o próprio usuário autenticado só lê ou solicita cadastro inicial pendente;
+    // listagem geral, aprovação, alteração de cargo e exclusão são exclusivas de Gestores
     match /usuarios/{userId} {
-      allow read, write: if true;
+      allow get: if (isSignedIn() && request.auth.uid == userId) || isGestor();
+      allow list: if isGestor();
+      allow create: if (
+        isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.aprovado == false
+        && request.resource.data.cargo == 'Consultor'
+        && (!('email' in request.auth.token) || (request.resource.data.email is string && request.resource.data.email.lower() == request.auth.token.email.lower()))
+        && request.resource.data.keys().hasOnly([
+          'uid', 'nome', 'email', 'cargo', 'aprovado', 'fotoUrl', 'created_at'
+        ])
+      ) || isGestor();
+      allow update, delete: if isGestor();
     }
 
-    // Permite leitura e escrita para a coleção 'consultores'
+    // Consultores: leitura para usuários aprovados; gestão exclusiva de Gestores
     match /consultores/{consultorId} {
-      allow read, write: if true;
+      allow read: if isApprovedUser();
+      allow create, update, delete: if isGestor();
+    }
+
+    // Nega acesso a qualquer outra coleção por padrão
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
